@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>For You</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Outfit:wght@100;200;300;400&family=Dancing+Script:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================================================
+       RESET
+    ============================================================ */
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:100%;height:100%;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;font-family:'Cormorant Garamond',Georgia,serif;background:#040608;color:#e0f0e8;cursor:pointer}
+
+    /* ============================================================
+       CANVAS
+    ============================================================ */
+    #canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:1}
+
+    /* ============================================================
+       SCENE
+    ============================================================ */
+    .scene{
+      position:fixed;top:0;left:0;width:100%;height:100%;
+      display:flex;align-items:center;justify-content:center;
+      flex-direction:column;z-index:3;
+      opacity:0;transform:scale(1.02);
+      transition:opacity 1s ease, transform 1s ease;
+      pointer-events:none;padding:20px;
+      overflow:hidden;
+    }
+    .scene.active{opacity:1;transform:scale(1);pointer-events:all}
+
+    /* ============================================================
+       SCENE BACKGROUND IMAGES
+    ============================================================ */
+    .scene-bg{
+      position:absolute;top:0;left:0;width:100%;height:100%;
+      background-size:cover;background-position:center;
+      opacity:0;transition:opacity 1.5s ease;
+      z-index:0;
+    }
+    .scene.active .scene-bg{opacity:1}
+
+    .scene-bg::after{
+      content:'';position:absolute;top:0;left:0;width:100%;height:100%;
+      background:linear-gradient(to bottom,
+        rgba(4,6,8,0.3) 0%,
+        rgba(4,6,8,0.15) 30%,
+        rgba(4,6,8,0.15) 70%,
+        rgba(4,6,8,0.5) 100%
+      );
+    }
+
+    /* ============================================================
+       TEXT STYLES
+    ============================================================ */
+    .text{
+      font-size:clamp(1.25rem,5.8vw,2.2rem);
+      font-weight:300;font-style:italic;
+      line-height:1.75;text-align:center;
+      letter-spacing:0.03em;
+      opacity:0;transform:translateY(35px);
+      z-index:2;position:relative;
+      max-width:340px;
+      text-shadow:0 2px 20px rgba(0,0,0,0.7), 0 0 40px rgba(144,238,170,0.08);
+    }
+    .text.show{animation:textReveal 1.4s cubic-bezier(.16,1,.3,1) forwards}
+
+    @keyframes textReveal{
+      0%{opacity:0;transform:translateY(35px) scale(.95);filter:blur(8px)}
+      60%{filter:blur(0)}
+      100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+    }
+
+    /* Sub-text (small captions) */
+    .sub{
+      font-family:'Outfit',sans-serif;font-size:0.65rem;font-weight:200;
+      letter-spacing:0.25em;text-transform:uppercase;
+      color:rgba(144,238,170,0.35);
+      opacity:0;z-index:2;position:relative;
+      margin-top:16px;
+    }
+    .sub.show{animation:subReveal 1s ease 0.8s forwards}
+    @keyframes subReveal{to{opacity:1}}
+
+    /* ============================================================
+       SVG ILLUSTRATIONS
+    ============================================================ */
+    .svg-art{
+      position:relative;z-index:2;
+      opacity:0;transform:scale(0.8);
+      transition:opacity 1.2s ease, transform 1.2s ease;
+    }
+    .scene.active .svg-art{opacity:1;transform:scale(1)}
+
+    /* ============================================================
+       INTRO SCENE
+    ============================================================ */
+    .intro-glow{
+      width:100px;height:100px;border-radius:50%;
+      background:radial-gradient(circle,
+        rgba(144,238,170,0.25) 0%,
+        rgba(144,238,170,0.08) 40%,
+        transparent 70%);
+      animation:introGlow 3s ease-in-out infinite;
+      margin-bottom:40px;position:relative;z-index:2;
+    }
+    .intro-glow::before{
+      content:'🌿';position:absolute;top:50%;left:50%;
+      transform:translate(-50%,-50%);font-size:32px;
+      filter:drop-shadow(0 0 15px rgba(144,238,170,0.4));
+    }
+    @keyframes introGlow{
+      0%,100%{transform:scale(1);box-shadow:0 0 60px rgba(144,238,170,0.1)}
+      50%{transform:scale(1.1);box-shadow:0 0 100px rgba(144,238,170,0.2),0 0 40px rgba(144,238,170,0.15)}
+    }
+
+    .intro-title{
+      font-family:'Dancing Script',cursive;font-size:1.6rem;
+      color:rgba(180,255,210,0.6);
+      margin-bottom:8px;z-index:2;position:relative;
+      text-shadow:0 0 30px rgba(144,238,170,0.15);
+    }
+
+    .intro-sub{
+      font-family:'Outfit',sans-serif;font-size:0.6rem;font-weight:200;
+      letter-spacing:0.35em;text-transform:uppercase;
+      color:rgba(144,238,170,0.2);z-index:2;position:relative;
+      animation:breathe 2.5s ease-in-out infinite;
+      margin-top:50px;
+    }
+    @keyframes breathe{0%,100%{opacity:.2}50%{opacity:.55}}
+
+    /* ============================================================
+       SCENE IMAGE ELEMENT (centered art)
+    ============================================================ */
+    .scene-art{
+      width:clamp(200px, 65vw, 300px);
+      height:auto;max-height:35vh;
+      object-fit:contain;
+      border-radius:16px;
+      opacity:0;transform:translateY(20px) scale(0.95);
+      z-index:2;position:relative;
+      box-shadow:0 10px 50px rgba(0,0,0,0.5), 0 0 30px rgba(144,238,170,0.05);
+      margin-bottom:24px;
+    }
+    .scene.active .scene-art{
+      animation:artReveal 1.5s cubic-bezier(.16,1,.3,1) 0.2s forwards;
+    }
+    @keyframes artReveal{
+      to{opacity:0.9;transform:translateY(0) scale(1)}
+    }
+
+    /* Framed variant */
+    .scene-art.framed{
+      border:1px solid rgba(144,238,170,0.08);
+      padding:6px;
+      background:rgba(10,15,12,0.5);
+    }
+
+    /* ============================================================
+       INLINE SVG ILLUSTRATIONS (CLIPART STYLE)
+    ============================================================ */
+
+    /* Heart with EKG line */
+    .heart-svg{
+      margin-bottom:30px;z-index:2;position:relative;
+      opacity:0;
+    }
+    .heart-svg.show{animation:heartSvgIn 1.2s ease forwards}
+    @keyframes heartSvgIn{
+      0%{opacity:0;transform:scale(0.5)}
+      60%{transform:scale(1.1)}
+      100%{opacity:1;transform:scale(1)}
+    }
+
+    /* Hands reaching clipart */
+    .hands-svg{margin-bottom:20px;z-index:2;position:relative;opacity:0}
+    .hands-svg.show{animation:handsIn 1.5s ease 0.3s forwards}
+    @keyframes handsIn{
+      0%{opacity:0;transform:scaleX(0.5)}
+      100%{opacity:0.8;transform:scaleX(1)}
+    }
+
+    /* Moon clipart */
+    .moon-svg{position:absolute;top:10%;right:10%;z-index:1;opacity:0}
+    .scene.active .moon-svg{animation:moonIn 2s ease 0.5s forwards}
+    @keyframes moonIn{to{opacity:0.7}}
+
+    /* Cloud SVG */
+    .cloud-svg{position:absolute;z-index:1;opacity:0}
+    .scene.active .cloud-svg{animation:cloudDrift 20s ease-in-out infinite}
+    .cloud-svg.c1{top:15%;left:-10%;animation-delay:0s}
+    .cloud-svg.c2{top:25%;right:-15%;animation-delay:-8s}
+    @keyframes cloudDrift{
+      0%{opacity:0;transform:translateX(0)}
+      10%{opacity:0.15}
+      90%{opacity:0.15}
+      100%{opacity:0;transform:translateX(80vw)}
+    }
+
+    /* ============================================================
+       PROGRESS
+    ============================================================ */
+    .progress{
+      position:fixed;top:0;left:0;height:2px;z-index:10;
+      background:linear-gradient(90deg,rgba(144,238,170,0.6),rgba(80,200,140,0.3));
+      box-shadow:0 0 12px rgba(144,238,170,0.3);
+      transition:width 1s ease;width:0;
+    }
+
+    .progress-dots{
+      position:fixed;bottom:65px;left:0;right:0;
+      display:flex;justify-content:center;gap:5px;z-index:10;
+    }
+    .pdot{
+      width:4px;height:4px;border-radius:50%;
+      background:rgba(144,238,170,0.1);
+      transition:all 0.6s ease;
+    }
+    .pdot.on{background:rgba(144,238,170,0.5);box-shadow:0 0 8px rgba(144,238,170,0.3);transform:scale(1.4)}
+    .pdot.done{background:rgba(144,238,170,0.2)}
+
+    /* ============================================================
+       PROMPT
+    ============================================================ */
+    .prompt{
+      position:fixed;bottom:28px;left:0;right:0;text-align:center;
+      font-family:'Outfit',sans-serif;font-size:0.6rem;font-weight:200;
+      letter-spacing:0.3em;text-transform:uppercase;
+      color:rgba(144,238,170,0.2);z-index:10;
+      animation:breathe 2.5s ease-in-out infinite;
+      transition:opacity 0.5s;
+    }
+    .prompt.hide{opacity:0}
+
+    /* ============================================================
+       VIGNETTE
+    ============================================================ */
+    .vignette{
+      position:fixed;top:0;left:0;width:100%;height:100%;z-index:4;pointer-events:none;
+      background:radial-gradient(ellipse at center,transparent 35%,rgba(4,6,8,0.7) 100%);
+    }
+
+    /* ============================================================
+       RIPPLE
+    ============================================================ */
+    .ripple{
+      position:fixed;border-radius:50%;pointer-events:none;z-index:9;
+      border:1px solid rgba(144,238,170,0.15);
+      animation:rip 0.9s ease-out forwards;
+    }
+    @keyframes rip{
+      0%{width:0;height:0;opacity:.6;transform:translate(-50%,-50%)}
+      100%{width:200px;height:200px;opacity:0;transform:translate(-50%,-50%)}
+    }
+
+    /* ============================================================
+       FADE END
+    ============================================================ */
+    .fade-end{
+      position:fixed;top:0;left:0;width:100%;height:100%;
+      background:#040608;opacity:0;pointer-events:none;z-index:20;
+      transition:opacity 4s ease;
+    }
+    .fade-end.on{opacity:1;pointer-events:all}
+
+    /* ============================================================
+       HEART PARTICLES
+    ============================================================ */
+    .hpart{
+      position:fixed;pointer-events:none;z-index:5;
+      animation:hrise 3.5s ease-out forwards;opacity:0;
+    }
+    @keyframes hrise{
+      0%{opacity:0;transform:translateY(0) scale(0.4) rotate(0)}
+      15%{opacity:.8}
+      100%{opacity:0;transform:translateY(-220px) scale(1.1) rotate(25deg)}
+    }
+
+    /* ============================================================
+       DECORATIVE FLOATING ELEMENTS
+    ============================================================ */
+    .float-emoji{
+      position:absolute;pointer-events:none;z-index:1;
+      font-size:20px;opacity:0;
+    }
+    .scene.active .float-emoji{animation:emojiFloat 6s ease-in-out infinite}
+    @keyframes emojiFloat{
+      0%{opacity:0;transform:translate(0,0) rotate(0)}
+      15%{opacity:0.4}
+      50%{transform:translate(10px,-20px) rotate(15deg);opacity:0.3}
+      85%{opacity:0.4}
+      100%{opacity:0;transform:translate(-5px,0) rotate(-10deg)}
+    }
+
+    /* Corner frame */
+    .corner{
+      position:fixed;pointer-events:none;z-index:4;
+      width:40px;height:40px;opacity:0;
+      transition:opacity 1s ease;
+    }
+    .corner.show{opacity:0.08}
+    .c-tl{top:14px;left:14px;border-top:1px solid rgba(144,238,170,0.5);border-left:1px solid rgba(144,238,170,0.5)}
+    .c-tr{top:14px;right:14px;border-top:1px solid rgba(144,238,170,0.5);border-right:1px solid rgba(144,238,170,0.5)}
+    .c-bl{bottom:14px;left:14px;border-bottom:1px solid rgba(144,238,170,0.5);border-left:1px solid rgba(144,238,170,0.5)}
+    .c-br{bottom:14px;right:14px;border-bottom:1px solid rgba(144,238,170,0.5);border-right:1px solid rgba(144,238,170,0.5)}
+
+    /* Green final glow */
+    .final-text{
+      font-style:normal!important;font-weight:400!important;
+      font-family:'Dancing Script',cursive!important;
+      font-size:clamp(1.5rem,7vw,2.6rem)!important;
+      color:rgba(180,255,210,0.95)!important;
+      text-shadow:0 0 30px rgba(144,238,170,0.3),0 0 60px rgba(144,238,170,0.12),0 0 90px rgba(144,238,170,0.06)!important;
+      animation:textReveal 1.4s cubic-bezier(.16,1,.3,1) forwards, finalGlow 3s ease-in-out 1.6s infinite!important;
+    }
+    @keyframes finalGlow{
+      0%,100%{text-shadow:0 0 30px rgba(144,238,170,0.3),0 0 60px rgba(144,238,170,0.12)}
+      50%{text-shadow:0 0 50px rgba(144,238,170,0.5),0 0 100px rgba(144,238,170,0.2),0 0 140px rgba(144,238,170,0.08)}
+    }
+
+    /* ============================================================
+       YEAR COUNTER
+    ============================================================ */
+    .years{
+      font-family:'Outfit',sans-serif;font-size:0.55rem;font-weight:200;
+      letter-spacing:0.2em;color:rgba(144,238,170,0.2);
+      position:absolute;bottom:8px;right:12px;z-index:2;
+    }
+
+    /* Leaf / petal sprinkle */
+    .leaf{position:fixed;pointer-events:none;z-index:5;opacity:0;font-size:16px}
+    .leaf.fall{animation:leafDrop 5s ease-in-out forwards}
+    @keyframes leafDrop{
+      0%{opacity:0;transform:translate(0,0) rotate(0)}
+      10%{opacity:0.6}
+      100%{opacity:0;transform:translate(30px,100vh) rotate(360deg)}
+    }
+
+    /* Sparkle */
+    .sparkle{
+      position:fixed;pointer-events:none;z-index:8;
+      width:4px;height:4px;border-radius:50%;
+      background:rgba(200,255,220,0.9);
+      box-shadow:0 0 8px rgba(144,238,170,0.6);
+    }
+  </style>
+</head>
+<body>
+
+<!-- Canvas for particles -->
+<canvas id="canvas"></canvas>
+<div class="vignette"></div>
+<div class="progress" id="progress"></div>
+
+<!-- Corners -->
+<div class="corner c-tl" id="corner1"></div>
+<div class="corner c-tr" id="corner2"></div>
+<div class="corner c-bl" id="corner3"></div>
+<div class="corner c-br" id="corner4"></div>
+
+<!-- ===== SCENE 0: INTRO ===== -->
+<div class="scene active" id="s0">
+  <div class="scene-bg" style="background-image:url('stars.png')"></div>
+  <div class="intro-glow"></div>
+  <div class="intro-title">For You</div>
+  <p class="intro-sub">tap to begin</p>
+</div>
+
+<!-- ===== SCENE 1: Hey ===== -->
+<div class="scene" id="s1">
+  <div class="scene-bg" style="background-image:url('stars.png');opacity:0.6"></div>
+
+  <!-- Moon SVG clipart -->
+  <svg class="moon-svg" width="80" height="80" viewBox="0 0 80 80">
+    <defs>
+      <radialGradient id="moonGrad" cx="40%" cy="40%">
+        <stop offset="0%" stop-color="rgba(220,240,225,0.9)"/>
+        <stop offset="100%" stop-color="rgba(180,220,195,0.3)"/>
+      </radialGradient>
+      <filter id="moonGlow">
+        <feGaussianBlur stdDeviation="3" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <circle cx="40" cy="40" r="25" fill="url(#moonGrad)" filter="url(#moonGlow)"/>
+    <circle cx="50" cy="35" r="18" fill="rgba(4,6,8,0.8)"/>
+  </svg>
+
+  <!-- Floating emoji decorations -->
+  <span class="float-emoji" style="top:20%;left:15%;animation-delay:0s">✨</span>
+  <span class="float-emoji" style="top:65%;right:12%;animation-delay:-2s">🌙</span>
+
+  <p class="text" id="t1">Hey...</p>
+  <p class="sub" id="st1">after all this time</p>
+</div>
+
+<!-- ===== SCENE 2: Didn't end badly ===== -->
+<div class="scene" id="s2">
+  <div class="scene-bg" style="background-image:url('paths.png')"></div>
+
+  <!-- Diverging paths SVG overlay -->
+  <svg class="svg-art" width="200" height="100" viewBox="0 0 200 100" style="margin-bottom:30px;opacity:0">
+    <defs>
+      <linearGradient id="pathGrad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="rgba(144,238,170,0.5)"/>
+        <stop offset="50%" stop-color="rgba(144,238,170,0.3)"/>
+        <stop offset="100%" stop-color="rgba(144,238,170,0.1)"/>
+      </linearGradient>
+    </defs>
+    <path d="M10,80 Q50,80 100,50 Q130,35 190,20" stroke="url(#pathGrad)" stroke-width="1.5" fill="none" opacity="0.6">
+      <animate attributeName="stroke-dasharray" from="0,300" to="300,0" dur="2s" fill="freeze"/>
+    </path>
+    <path d="M10,80 Q50,80 100,50 Q130,65 190,80" stroke="url(#pathGrad)" stroke-width="1.5" fill="none" opacity="0.6">
+      <animate attributeName="stroke-dasharray" from="0,300" to="300,0" dur="2s" fill="freeze"/>
+    </path>
+    <circle cx="10" cy="80" r="3" fill="rgba(144,238,170,0.5)">
+      <animate attributeName="opacity" values="0.3;0.8;0.3" dur="2s" repeatCount="indefinite"/>
+    </circle>
+  </svg>
+
+  <span class="float-emoji" style="top:25%;right:18%;animation-delay:-1s">🕊️</span>
+
+  <p class="text" id="t2">I'm really glad things didn't<br>end badly between us</p>
+</div>
+
+<!-- ===== SCENE 3: Means a lot ===== -->
+<div class="scene" id="s3">
+  <div class="scene-bg" style="background-image:url('stars.png')"></div>
+
+  <!-- Star constellation SVG -->
+  <svg class="svg-art" width="180" height="160" viewBox="0 0 180 160" style="margin-bottom:24px;opacity:0">
+    <defs>
+      <filter id="starGlow"><feGaussianBlur stdDeviation="2"/></filter>
+    </defs>
+    <!-- Constellation lines -->
+    <g stroke="rgba(144,238,170,0.2)" stroke-width="0.8">
+      <line x1="90" y1="20" x2="140" y2="50"><animate attributeName="opacity" from="0" to="0.5" dur="1.5s" fill="freeze"/></line>
+      <line x1="140" y1="50" x2="150" y2="100"><animate attributeName="opacity" from="0" to="0.5" dur="1.5s" begin="0.3s" fill="freeze"/></line>
+      <line x1="150" y1="100" x2="110" y2="130"><animate attributeName="opacity" from="0" to="0.5" dur="1.5s" begin="0.6s" fill="freeze"/></line>
+      <line x1="110" y1="130" x2="60" y2="120"><animate attributeName="opacity" from="0" to="0.5" dur="1.5s" begin="0.9s" fill="freeze"/></line>
+      <line x1="60" y1="120" x2="40" y2="70"><animate attributeName="opacity" from="0" to="0.5" dur="1.5s" begin="1.2s" fill="freeze"/></line>
+      <line x1="40" y1="70" x2="90" y2="20"><animate attributeName="opacity" from="0" to="0.5" dur="1.5s" begin="1.5s" fill="freeze"/></line>
+    </g>
+    <!-- Stars at vertices -->
+    <g filter="url(#starGlow)">
+      <circle cx="90" cy="20" r="3" fill="rgba(200,255,220,0.8)"><animate attributeName="r" values="2;4;2" dur="3s" repeatCount="indefinite"/></circle>
+      <circle cx="140" cy="50" r="2.5" fill="rgba(200,255,220,0.7)"><animate attributeName="r" values="2;3.5;2" dur="2.5s" repeatCount="indefinite"/></circle>
+      <circle cx="150" cy="100" r="2" fill="rgba(200,255,220,0.6)"/>
+      <circle cx="110" cy="130" r="2.5" fill="rgba(200,255,220,0.7)"><animate attributeName="r" values="2;3;2" dur="4s" repeatCount="indefinite"/></circle>
+      <circle cx="60" cy="120" r="2" fill="rgba(200,255,220,0.6)"/>
+      <circle cx="40" cy="70" r="3" fill="rgba(200,255,220,0.8)"><animate attributeName="r" values="2;4;2" dur="3.5s" repeatCount="indefinite"/></circle>
+    </g>
+    <!-- Center bright star -->
+    <circle cx="95" cy="75" r="4" fill="rgba(144,238,170,0.9)" filter="url(#starGlow)">
+      <animate attributeName="r" values="3;6;3" dur="2s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="95" cy="75" r="12" fill="rgba(144,238,170,0.08)">
+      <animate attributeName="r" values="10;18;10" dur="2s" repeatCount="indefinite"/>
+    </circle>
+  </svg>
+
+  <span class="float-emoji" style="bottom:30%;left:12%;animation-delay:-3s">⭐</span>
+
+  <p class="text" id="t3">That actually means<br>a lot to me</p>
+</div>
+
+<!-- ===== SCENE 4: Life treats you gently ===== -->
+<div class="scene" id="s4">
+  <div class="scene-bg" style="background-image:url('rain.png')"></div>
+
+  <!-- Rain drops SVG -->
+  <svg class="svg-art" width="120" height="120" viewBox="0 0 120 120" style="margin-bottom:24px;opacity:0">
+    <!-- Umbrella silhouette -->
+    <path d="M60,30 Q30,30 25,55 L60,55 L95,55 Q90,30 60,30Z" fill="none" stroke="rgba(144,238,170,0.3)" stroke-width="1.5"/>
+    <line x1="60" y1="55" x2="60" y2="90" stroke="rgba(144,238,170,0.3)" stroke-width="1.5"/>
+    <path d="M60,90 Q55,95 50,90" fill="none" stroke="rgba(144,238,170,0.3)" stroke-width="1.5"/>
+    <!-- Rain drops -->
+    <g fill="rgba(180,230,200,0.3)">
+      <circle cx="20" cy="20" r="1"><animate attributeName="cy" values="10;110" dur="1.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0" dur="1.5s" repeatCount="indefinite"/></circle>
+      <circle cx="40" cy="15" r="1"><animate attributeName="cy" values="5;105" dur="1.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.4;0" dur="1.2s" repeatCount="indefinite"/></circle>
+      <circle cx="80" cy="18" r="1"><animate attributeName="cy" values="8;108" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0" dur="1.8s" repeatCount="indefinite"/></circle>
+      <circle cx="100" cy="12" r="1"><animate attributeName="cy" values="2;102" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.4;0" dur="1.4s" repeatCount="indefinite"/></circle>
+    </g>
+  </svg>
+
+  <!-- Cloud SVGs -->
+  <svg class="cloud-svg c1" width="120" height="40" viewBox="0 0 120 40">
+    <ellipse cx="60" cy="25" rx="50" ry="15" fill="rgba(144,200,180,0.06)"/>
+    <ellipse cx="40" cy="20" rx="30" ry="12" fill="rgba(144,200,180,0.04)"/>
+    <ellipse cx="80" cy="18" rx="25" ry="10" fill="rgba(144,200,180,0.04)"/>
+  </svg>
+  <svg class="cloud-svg c2" width="100" height="35" viewBox="0 0 100 35">
+    <ellipse cx="50" cy="22" rx="40" ry="13" fill="rgba(144,200,180,0.05)"/>
+    <ellipse cx="35" cy="18" rx="25" ry="10" fill="rgba(144,200,180,0.03)"/>
+  </svg>
+
+  <span class="float-emoji" style="top:18%;left:20%;animation-delay:-1.5s">🌧️</span>
+
+  <p class="text" id="t4">I hope life treats<br>you gently</p>
+</div>
+
+<!-- ===== SCENE 5: Makes you smile ===== -->
+<div class="scene" id="s5">
+  <div class="scene-bg" style="background-image:url('stars.png');filter:hue-rotate(20deg) brightness(0.7)"></div>
+
+  <!-- Smile / sparkle SVG -->
+  <svg class="svg-art" width="140" height="100" viewBox="0 0 140 100" style="margin-bottom:28px;opacity:0">
+    <defs>
+      <filter id="sparkGlow"><feGaussianBlur stdDeviation="3"/></filter>
+    </defs>
+    <!-- Sparkle bursts -->
+    <g filter="url(#sparkGlow)">
+      <circle cx="30" cy="30" r="2" fill="rgba(255,255,200,0.7)"><animate attributeName="opacity" values="0.2;0.9;0.2" dur="2s" repeatCount="indefinite"/></circle>
+      <circle cx="70" cy="15" r="3" fill="rgba(200,255,220,0.8)"><animate attributeName="opacity" values="0.3;1;0.3" dur="2.5s" repeatCount="indefinite"/></circle>
+      <circle cx="110" cy="25" r="2" fill="rgba(255,255,200,0.7)"><animate attributeName="opacity" values="0.2;0.8;0.2" dur="1.8s" repeatCount="indefinite"/></circle>
+      <circle cx="50" cy="50" r="2.5" fill="rgba(200,255,220,0.6)"><animate attributeName="opacity" values="0.3;0.9;0.3" dur="3s" repeatCount="indefinite"/></circle>
+      <circle cx="95" cy="55" r="2" fill="rgba(255,255,200,0.7)"><animate attributeName="opacity" values="0.2;0.7;0.2" dur="2.2s" repeatCount="indefinite"/></circle>
+    </g>
+    <!-- Gentle smile arc -->
+    <path d="M40,70 Q70,90 100,70" fill="none" stroke="rgba(144,238,170,0.4)" stroke-width="2" stroke-linecap="round">
+      <animate attributeName="stroke-dasharray" from="0,200" to="200,0" dur="2s" fill="freeze"/>
+    </path>
+  </svg>
+
+  <span class="float-emoji" style="top:20%;right:15%;animation-delay:-0.5s">😊</span>
+  <span class="float-emoji" style="bottom:28%;left:10%;animation-delay:-3.5s">✨</span>
+
+  <p class="text" id="t5">I hope someone makes you smile<br>the way you deserve</p>
+</div>
+
+<!-- ===== SCENE 6: Buys you flowers ===== -->
+<div class="scene" id="s6">
+  <div class="scene-bg" style="background-image:url('flowers.png')"></div>
+
+  <img src="flowers.png" class="scene-art framed" alt="" style="max-height:32vh;border-radius:20px"/>
+
+  <span class="float-emoji" style="top:12%;left:20%;animation-delay:0s">🌸</span>
+  <span class="float-emoji" style="top:18%;right:15%;animation-delay:-2s">🌷</span>
+  <span class="float-emoji" style="bottom:22%;left:15%;animation-delay:-4s">🌺</span>
+
+  <p class="text" id="t6">I hope he buys<br>you flowers...</p>
+</div>
+
+<!-- ===== SCENE 7: Holds your hand ===== -->
+<div class="scene" id="s7">
+  <div class="scene-bg" style="background-image:url('paths.png');filter:hue-rotate(10deg) brightness(0.6)"></div>
+
+  <!-- Two hands reaching SVG -->
+  <svg class="hands-svg" width="220" height="100" viewBox="0 0 220 100" style="margin-bottom:20px">
+    <defs>
+      <linearGradient id="handGrad1" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="rgba(144,238,170,0.05)"/>
+        <stop offset="100%" stop-color="rgba(144,238,170,0.4)"/>
+      </linearGradient>
+      <linearGradient id="handGrad2" x1="1" y1="0" x2="0" y2="0">
+        <stop offset="0%" stop-color="rgba(144,238,170,0.05)"/>
+        <stop offset="100%" stop-color="rgba(144,238,170,0.4)"/>
+      </linearGradient>
+      <filter id="handGlow"><feGaussianBlur stdDeviation="2"/></filter>
+    </defs>
+    <!-- Left hand reaching right -->
+    <path d="M10,55 Q30,50 50,48 Q65,46 80,44 Q90,42 100,42" stroke="url(#handGrad1)" stroke-width="2" fill="none" stroke-linecap="round">
+      <animate attributeName="stroke-dasharray" from="0,200" to="200,0" dur="2s" fill="freeze"/>
+    </path>
+    <!-- Right hand reaching left -->
+    <path d="M210,55 Q190,50 170,48 Q155,46 140,44 Q130,42 120,42" stroke="url(#handGrad2)" stroke-width="2" fill="none" stroke-linecap="round">
+      <animate attributeName="stroke-dasharray" from="0,200" to="200,0" dur="2s" fill="freeze"/>
+    </path>
+    <!-- Connection point glow -->
+    <circle cx="110" cy="42" r="5" fill="rgba(144,238,170,0.2)" filter="url(#handGlow)">
+      <animate attributeName="r" values="3;8;3" dur="2s" begin="1.5s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0.8;0.4" dur="2s" begin="1.5s" fill="freeze"/>
+    </circle>
+    <!-- Fingertip dots -->
+    <circle cx="100" cy="42" r="2" fill="rgba(180,255,210,0.6)"><animate attributeName="opacity" from="0" to="0.8" dur="1.5s" fill="freeze"/></circle>
+    <circle cx="120" cy="42" r="2" fill="rgba(180,255,210,0.6)"><animate attributeName="opacity" from="0" to="0.8" dur="1.5s" begin="0.3s" fill="freeze"/></circle>
+  </svg>
+
+  <span class="float-emoji" style="top:22%;right:18%;animation-delay:-1s">🤝</span>
+
+  <p class="text" id="t7">I hope he holds<br>your hand...</p>
+</div>
+
+<!-- ===== SCENE 8: Everything I couldn't ===== -->
+<div class="scene" id="s8">
+  <div class="scene-bg" style="background-image:url('lanterns.png')"></div>
+
+  <img src="lanterns.png" class="scene-art" alt="" style="max-height:35vh;border-radius:20px"/>
+
+  <span class="float-emoji" style="top:10%;left:15%;animation-delay:0s">🏮</span>
+  <span class="float-emoji" style="top:30%;right:10%;animation-delay:-2.5s">🏮</span>
+  <span class="float-emoji" style="bottom:35%;left:20%;animation-delay:-4s">✨</span>
+
+  <p class="text" id="t8">And gives you<br>everything I couldn't</p>
+</div>
+
+<!-- ===== SCENE 9: You deserve that ===== -->
+<div class="scene" id="s9">
+  <div class="scene-bg" style="background-image:url('dawn.png')"></div>
+
+  <img src="dawn.png" class="scene-art" alt="" style="max-height:32vh;border-radius:20px"/>
+
+  <span class="float-emoji" style="top:8%;right:20%;animation-delay:-1s">🌅</span>
+  <span class="float-emoji" style="bottom:25%;left:12%;animation-delay:-3s">🌤️</span>
+
+  <p class="text" id="t9">Because you truly<br>deserve that</p>
+  <p class="sub" id="st9">every bit of it</p>
+</div>
+
+<!-- ===== SCENE 10: Take care ===== -->
+<div class="scene" id="s10">
+  <div class="scene-bg" style="background-image:url('paths.png');filter:brightness(0.5) hue-rotate(30deg)"></div>
+
+  <!-- Waving hand + leaves SVG -->
+  <svg class="svg-art" width="120" height="120" viewBox="0 0 120 120" style="margin-bottom:24px;opacity:0">
+    <defs>
+      <filter id="leafGlow"><feGaussianBlur stdDeviation="1.5"/></filter>
+    </defs>
+    <!-- Leaves -->
+    <g filter="url(#leafGlow)">
+      <path d="M30,40 Q40,30 50,40 Q40,50 30,40Z" fill="rgba(120,200,140,0.3)" transform="rotate(-20 40 40)">
+        <animateTransform attributeName="transform" type="translate" values="0,0;15,-20;30,10" dur="4s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.5;0.3;0" dur="4s" repeatCount="indefinite"/>
+      </path>
+      <path d="M70,30 Q80,20 90,30 Q80,40 70,30Z" fill="rgba(100,180,120,0.3)" transform="rotate(10 80 30)">
+        <animateTransform attributeName="transform" type="translate" values="0,0;-10,-15;20,20" dur="5s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.4;0.3;0" dur="5s" repeatCount="indefinite"/>
+      </path>
+      <path d="M50,60 Q60,50 70,60 Q60,70 50,60Z" fill="rgba(144,238,170,0.25)">
+        <animateTransform attributeName="transform" type="translate" values="0,0;20,-10;-5,25" dur="4.5s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.4;0.2;0" dur="4.5s" repeatCount="indefinite"/>
+      </path>
+    </g>
+    <!-- Wind lines -->
+    <path d="M10,55 Q40,50 70,55 Q90,58 110,52" stroke="rgba(144,238,170,0.15)" stroke-width="1" fill="none">
+      <animate attributeName="stroke-dasharray" values="0,200;200,0;0,200" dur="4s" repeatCount="indefinite"/>
+    </path>
+    <path d="M5,70 Q35,65 65,70 Q85,73 105,67" stroke="rgba(144,238,170,0.1)" stroke-width="1" fill="none">
+      <animate attributeName="stroke-dasharray" values="0,200;200,0;0,200" dur="5s" repeatCount="indefinite"/>
+    </path>
+  </svg>
+
+  <span class="float-emoji" style="top:15%;left:18%;animation-delay:0s">🍃</span>
+  <span class="float-emoji" style="top:25%;right:12%;animation-delay:-2s">🍂</span>
+  <span class="float-emoji" style="bottom:35%;right:20%;animation-delay:-3.5s">🌿</span>
+
+  <p class="text" id="t10">Take care, always</p>
+  <p class="sub" id="st10">after 6 beautiful years</p>
+</div>
+
+<!-- ===== SCENE 11: Signature ===== -->
+<div class="scene" id="s11">
+  <div class="scene-bg" style="background-image:url('stars.png');filter:brightness(0.4)"></div>
+
+  <!-- Heart SVG -->
+  <svg class="heart-svg" id="heartSvg" width="80" height="75" viewBox="0 0 80 75">
+    <defs>
+      <filter id="hglow">
+        <feGaussianBlur stdDeviation="4" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <linearGradient id="hgrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(144,238,170,0.9)"/>
+        <stop offset="100%" stop-color="rgba(80,180,120,0.6)"/>
+      </linearGradient>
+    </defs>
+    <path d="M40,68 L12,40 C-2,25 5,5 25,5 C32,5 38,10 40,15 C42,10 48,5 55,5 C75,5 82,25 68,40 Z"
+      fill="url(#hgrad)" filter="url(#hglow)" opacity="0.9"/>
+  </svg>
+
+  <p class="text final-text" id="t11">— Ayandi Bandara</p>
+  <div class="years">2020 — 2026 &nbsp;·&nbsp; 6 years</div>
+</div>
+
+<!-- Progress dots -->
+<div class="progress-dots" id="dots"></div>
+
+<!-- Prompt -->
+<div class="prompt" id="prompt">tap anywhere</div>
+
+<!-- Fade end -->
+<div class="fade-end" id="fadeEnd"></div>
+
+<script>
+/* ==========================================================
+   STATE
+========================================================== */
+const TOTAL = 12;  // scenes 0-11
+let cur = 0, busy = false;
+
+/* ==========================================================
+   DOM
+========================================================== */
+const $=id=>document.getElementById(id);
+const progress=$('progress'), prompt=$('prompt'), fadeEnd=$('fadeEnd');
+const corners=[...'1234'].map(n=>$('corner'+n));
+const dotsC=$('dots');
+
+// Build dots
+for(let i=1;i<TOTAL;i++){const d=document.createElement('div');d.className='pdot';dotsC.appendChild(d)}
+const dots=[...dotsC.children];
+
+/* ==========================================================
+   AUDIO
+========================================================== */
+let actx=null,aOn=false;
+function initAudio(){
+  if(aOn)return;aOn=true;
+  try{
+    actx=new(window.AudioContext||window.webkitAudioContext)();
+    const g=actx.createGain();
+    g.gain.setValueAtTime(0,actx.currentTime);
+    g.gain.linearRampToValueAtTime(0.018,actx.currentTime+5);
+    [110,164.81,220,329.63,440].forEach((f,i)=>{
+      const o=actx.createOscillator(),og=actx.createGain();
+      o.type=i<2?'sine':'triangle';o.frequency.value=f;o.detune.value=(i-2)*5;
+      og.gain.value=0.1/(i+1);o.connect(og);og.connect(g);o.start();
+    });
+    g.connect(actx.destination);
+  }catch(e){}
+}
+function tapSnd(){
+  if(!actx)return;
+  try{
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type='sine';o.frequency.value=500;
+    o.frequency.exponentialRampToValueAtTime(180,actx.currentTime+0.14);
+    g.gain.setValueAtTime(0.06,actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.16);
+    o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+0.18);
+  }catch(e){}
+}
+
+/* ==========================================================
+   SCENE TRANSITIONS
+========================================================== */
+function enter(n){
+  const sc=$('s'+n);
+  if(!sc)return;
+  sc.classList.add('active');
+
+  // Text
+  const txt=$('t'+n);
+  if(txt) setTimeout(()=>txt.classList.add('show'),300);
+  const sub=$('st'+n);
+  if(sub) setTimeout(()=>sub.classList.add('show'),300);
+
+  // Progress
+  if(n>0){
+    progress.style.width=((n)/11*100)+'%';
+    dots.forEach((d,i)=>{
+      d.classList.remove('on','done');
+      if(i===n-1)d.classList.add('on');
+      else if(i<n-1)d.classList.add('done');
+    });
+  }
+
+  // Corners
+  if(n>0) corners.forEach(c=>c.classList.add('show'));
+
+  // Scene-specific extras
+  if(n===5) spawnFireflies(15,'s5');
+  if(n===8) spawnLanternEmoji(8,'s8');
+  if(n===10) spawnLeaves(10);
+  if(n===11){
+    prompt.classList.add('hide');
+    setTimeout(()=>$('heartSvg').classList.add('show'),200);
+    setTimeout(()=>spawnHearts(),800);
+  }
+}
+
+function exit(n){
+  const sc=$('s'+n);
+  if(!sc)return;
+  sc.classList.remove('active');
+  const txt=$('t'+n);if(txt)txt.classList.remove('show');
+  const sub=$('st'+n);if(sub)sub.classList.remove('show');
+}
+
+/* ==========================================================
+   EXTRAS
+========================================================== */
+function spawnFireflies(count,parentId){
+  for(let i=0;i<count;i++){
+    setTimeout(()=>{
+      const el=document.createElement('div');
+      el.style.cssText=`position:absolute;width:${3+Math.random()*3}px;height:${3+Math.random()*3}px;border-radius:50%;background:rgba(200,255,180,0.6);box-shadow:0 0 8px rgba(180,255,160,0.5),0 0 20px rgba(144,238,170,0.3);pointer-events:none;z-index:1;left:${10+Math.random()*80}%;top:${15+Math.random()*60}%;opacity:0;animation:fireflyAnim ${3+Math.random()*3}s ease-in-out forwards`;
+      $(parentId).appendChild(el);
+      setTimeout(()=>el.remove(),7000);
+    },i*220);
+  }
+}
+
+function spawnLanternEmoji(count,parentId){
+  const emojis=['🏮','✨','💫'];
+  for(let i=0;i<count;i++){
+    setTimeout(()=>{
+      const el=document.createElement('div');
+      el.className='hpart';
+      el.textContent=emojis[i%emojis.length];
+      el.style.cssText=`left:${15+Math.random()*70}%;bottom:${5+Math.random()*15}%;font-size:${16+Math.random()*12}px;animation-duration:${3+Math.random()*3}s`;
+      $(parentId).appendChild(el);
+      setTimeout(()=>el.remove(),6000);
+    },i*300);
+  }
+}
+
+function spawnLeaves(count){
+  const emojis=['🍃','🌿','🍂','🍃'];
+  for(let i=0;i<count;i++){
+    setTimeout(()=>{
+      const el=document.createElement('div');
+      el.className='leaf fall';
+      el.textContent=emojis[i%emojis.length];
+      el.style.left=(Math.random()*90)+'%';
+      el.style.top=(-5-Math.random()*10)+'%';
+      el.style.animationDuration=(4+Math.random()*3)+'s';
+      document.body.appendChild(el);
+      setTimeout(()=>el.remove(),8000);
+    },i*250);
+  }
+}
+
+function spawnHearts(){
+  const em=['💚','🤍','💚','🌿','✨','💚','🤍','💚'];
+  for(let i=0;i<16;i++){
+    setTimeout(()=>{
+      const el=document.createElement('div');
+      el.className='hpart';
+      el.textContent=em[i%em.length];
+      el.style.left=(20+Math.random()*60)+'%';
+      el.style.top=(40+Math.random()*20)+'%';
+      el.style.animationDuration=(2.5+Math.random()*2)+'s';
+      el.style.fontSize=(14+Math.random()*12)+'px';
+      document.body.appendChild(el);
+      setTimeout(()=>el.remove(),5000);
+    },i*180);
+  }
+  // Sparkle ring
+  for(let i=0;i<24;i++){
+    setTimeout(()=>{
+      const sp=document.createElement('div');
+      sp.className='sparkle';
+      const a=i*(Math.PI*2/24),r=50+Math.random()*40;
+      sp.style.left=`calc(50% + ${Math.cos(a)*r}px)`;
+      sp.style.top=`calc(38% + ${Math.sin(a)*r}px)`;
+      sp.style.animation=`sparkAnim ${0.8+Math.random()*0.6}s ease-out forwards`;
+      document.body.appendChild(sp);
+      setTimeout(()=>sp.remove(),2000);
+    },600+i*60);
+  }
+}
+
+// Add dynamic keyframes
+const dynStyles=document.createElement('style');
+dynStyles.textContent=`
+  @keyframes fireflyAnim{0%{opacity:0;transform:translate(0,0)}20%{opacity:.7}50%{opacity:.3;transform:translate(15px,-25px)}80%{opacity:.6;transform:translate(-10px,-40px)}100%{opacity:0;transform:translate(5px,-55px)}}
+  @keyframes sparkAnim{0%{opacity:0;transform:scale(0)}30%{opacity:1;transform:scale(1.2)}100%{opacity:0;transform:scale(0.3) translateY(-15px)}}
+`;
+document.head.appendChild(dynStyles);
+
+/* ==========================================================
+   TAP HANDLER
+========================================================== */
+document.addEventListener('click',(e)=>{
+  if(busy)return;
+
+  // Ripple
+  const r=document.createElement('div');r.className='ripple';
+  r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';
+  document.body.appendChild(r);setTimeout(()=>r.remove(),900);
+
+  // End?
+  if(cur===11){fadeEnd.classList.add('on');return}
+
+  busy=true;
+  if(cur===0)initAudio(); else tapSnd();
+
+  exit(cur);
+  setTimeout(()=>{
+    cur++;
+    enter(cur);
+    setTimeout(()=>{busy=false},900);
+  },cur===0?300:700);
+});
+
+/* ==========================================================
+   CANVAS — PARTICLE SYSTEM
+========================================================== */
+const cv=$('canvas'), cx=cv.getContext('2d');
+let W,H;
+function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight}
+resize();
+addEventListener('resize',resize);
+
+class P{
+  constructor(){this.init();this.y=Math.random()*H}
+  init(){
+    this.x=Math.random()*W;this.y=H+5;
+    this.sz=Math.random()*1.8+0.2;
+    this.vy=-(Math.random()*0.25+0.05);
+    this.vx=(Math.random()-0.5)*0.1;
+    this.op=Math.random()*0.35+0.05;
+    this.tw=Math.random()*0.02+0.003;
+    this.to=Math.random()*6.28;
+    const r=Math.random();
+    this.c=r<0.35?'144,238,170':r<0.55?'180,230,210':'220,235,240';
+  }
+  update(t){
+    this.x+=this.vx;this.y+=this.vy;
+    this.co=this.op*(0.5+0.5*Math.sin(t*this.tw+this.to));
+    if(this.y<-10)this.init();
+  }
+  draw(){
+    cx.beginPath();cx.arc(this.x,this.y,this.sz,0,6.28);
+    cx.fillStyle=`rgba(${this.c},${this.co})`;cx.fill();
+    if(this.sz>1.2){
+      cx.beginPath();cx.arc(this.x,this.y,this.sz*3.5,0,6.28);
+      cx.fillStyle=`rgba(${this.c},${this.co*0.06})`;cx.fill();
+    }
+  }
+}
+
+class Shooter{
+  constructor(){this.off=false;this.wait=Math.random()*300+150}
+  fire(){
+    this.off=true;this.x=Math.random()*W*.7;this.y=Math.random()*H*.25;
+    this.len=Math.random()*60+30;this.ang=Math.PI/4+(Math.random()-0.5)*0.3;
+    this.spd=Math.random()*5+3;this.life=1;this.dec=Math.random()*0.015+0.008;
+  }
+  update(){
+    if(!this.off){this.wait--;if(this.wait<=0)this.fire();return}
+    this.x+=Math.cos(this.ang)*this.spd;this.y+=Math.sin(this.ang)*this.spd;
+    this.life-=this.dec;
+    if(this.life<=0||this.x>W||this.y>H){this.off=false;this.wait=Math.random()*400+200}
+  }
+  draw(){
+    if(!this.off)return;
+    const ex=this.x-Math.cos(this.ang)*this.len*this.life;
+    const ey=this.y-Math.sin(this.ang)*this.len*this.life;
+    const g=cx.createLinearGradient(this.x,this.y,ex,ey);
+    g.addColorStop(0,`rgba(180,255,210,${this.life*0.7})`);
+    g.addColorStop(1,'rgba(180,255,210,0)');
+    cx.beginPath();cx.moveTo(this.x,this.y);cx.lineTo(ex,ey);
+    cx.strokeStyle=g;cx.lineWidth=1.5;cx.stroke();
+    cx.beginPath();cx.arc(this.x,this.y,2,0,6.28);
+    cx.fillStyle=`rgba(220,255,230,${this.life*0.8})`;cx.fill();
+  }
+}
+
+const pCount=Math.min(100,Math.floor(W*H/7000));
+const ps=[];for(let i=0;i<pCount;i++)ps.push(new P());
+const ss=[new Shooter(),new Shooter(),new Shooter()];
+
+let frame=0;
+function render(){
+  frame++;
+  cx.fillStyle='rgba(4,6,8,0.15)';
+  cx.fillRect(0,0,W,H);
+
+  // Ambient glow
+  const gx=W/2+Math.sin(frame*0.003)*50;
+  const gy=H/2+Math.cos(frame*0.004)*30;
+  const grad=cx.createRadialGradient(gx,gy,0,gx,gy,250);
+  grad.addColorStop(0,`rgba(30,80,50,${0.02+0.01*Math.sin(frame*0.005)})`);
+  grad.addColorStop(1,'transparent');
+  cx.fillStyle=grad;cx.fillRect(0,0,W,H);
+
+  ps.forEach(p=>{p.update(frame);p.draw()});
+  ss.forEach(s=>{s.update();s.draw()});
+
+  requestAnimationFrame(render);
+}
+render();
+
+// Prevent scroll bounce
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+
+// Preload images
+['stars.png','paths.png','rain.png','flowers.png','lanterns.png','dawn.png'].forEach(src=>{
+  const img=new Image();img.src=src;
+});
+</script>
+</body>
+</html>
